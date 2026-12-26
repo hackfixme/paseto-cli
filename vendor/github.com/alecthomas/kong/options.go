@@ -99,10 +99,6 @@ type dynamicCommand struct {
 // "tags" is a list of extra tag strings to parse, in the form <key>:"<value>".
 func DynamicCommand(name, help, group string, cmd any, tags ...string) Option {
 	return OptionFunc(func(k *Kong) error {
-		if run := getMethod(reflect.Indirect(reflect.ValueOf(cmd)), "Run"); !run.IsValid() {
-			return fmt.Errorf("kong: DynamicCommand %q must be a type with a 'Run' method; got %T", name, cmd)
-		}
-
 		k.dynamicCommands = append(k.dynamicCommands, &dynamicCommand{
 			name:  name,
 			help:  help,
@@ -250,6 +246,13 @@ func BindTo(impl, iface any) Option {
 		k.bindings.addTo(impl, iface)
 		return nil
 	})
+}
+
+// BindFor allows binding of implementations to the compile-time type. It
+// is equivalent to BindTo(v, (*T)(nil)), but can usually infer the
+// correct type T.
+func BindFor[T any](v T) Option {
+	return BindTo(v, (*T)(nil))
 }
 
 // BindToProvider binds an injected value to a provider function.
@@ -526,6 +529,7 @@ func DefaultEnvars(prefix string) Option {
 			return
 		case len(env) == 1 && env[0] == "-":
 			flag.Envs = nil
+			flag.Value.Tag.Envs = nil
 			return
 		case len(env) > 0:
 			return

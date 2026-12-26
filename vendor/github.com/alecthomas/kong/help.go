@@ -21,7 +21,7 @@ func (h helpFlag) IgnoreDefault() {}
 func (h helpFlag) BeforeReset(ctx *Context) error {
 	options := ctx.Kong.helpOptions
 	options.Summary = false
-	err := ctx.Kong.help(options, ctx)
+	err := ctx.printHelp(options)
 	if err != nil {
 		return err
 	}
@@ -58,6 +58,13 @@ type HelpOptions struct {
 	// If this is set to a non-positive number, the terminal width is used; otherwise,
 	// the min of this value or the terminal width is used.
 	WrapUpperBound int
+
+	// ValueFormatter is used to format the help text of flags and positional arguments.
+	ValueFormatter HelpValueFormatter
+
+	// NoAppDescFormat skips all formatting of app description text (wrapping, paragraph
+	// reflow, newline merging, etc).
+	NoAppDescFormat bool
 }
 
 // Apply options to Kong as a configuration option.
@@ -159,10 +166,16 @@ func printCommand(w *helpWriter, app *Application, cmd *Command) {
 	}
 }
 
-func printNodeDetail(w *helpWriter, node *Node, hide bool) {
+func printNodeDetail(w *helpWriter, node *Node, hide bool) { //nolint:gocyclo
 	if node.Help != "" {
 		w.Print("")
-		w.Wrap(node.Help)
+		if w.NoAppDescFormat && node.Parent == nil {
+			for _, line := range strings.Split(node.Help, "\n") {
+				w.Print(line)
+			}
+		} else {
+			w.Wrap(node.Help)
+		}
 	}
 	if w.Summary {
 		return
@@ -365,10 +378,9 @@ func printCommandSummary(w *helpWriter, cmd *Command) {
 }
 
 type helpWriter struct {
-	indent        string
-	width         int
-	lines         *[]string
-	helpFormatter HelpValueFormatter
+	indent string
+	width  int
+	lines  *[]string
 	HelpOptions
 }
 
@@ -379,11 +391,10 @@ func newHelpWriter(ctx *Context, options HelpOptions) *helpWriter {
 		wrapWidth = options.WrapUpperBound
 	}
 	w := &helpWriter{
-		indent:        "",
-		width:         wrapWidth,
-		lines:         &lines,
-		helpFormatter: ctx.Kong.helpFormatter,
-		HelpOptions:   options,
+		indent:      "",
+		width:       wrapWidth,
+		lines:       &lines,
+		HelpOptions: options,
 	}
 	return w
 }
@@ -398,7 +409,7 @@ func (h *helpWriter) Print(text string) {
 
 // Indent returns a new helpWriter indented by two characters.
 func (h *helpWriter) Indent() *helpWriter {
-	return &helpWriter{indent: h.indent + "  ", lines: h.lines, width: h.width - 2, HelpOptions: h.HelpOptions, helpFormatter: h.helpFormatter}
+	return &helpWriter{indent: h.indent + "  ", lines: h.lines, width: h.width - 2, HelpOptions: h.HelpOptions}
 }
 
 func (h *helpWriter) String() string {
@@ -426,7 +437,7 @@ func (h *helpWriter) Wrap(text string) {
 func writePositionals(w *helpWriter, args []*Positional) {
 	rows := [][2]string{}
 	for _, arg := range args {
-		rows = append(rows, [2]string{arg.Summary(), w.helpFormatter(arg)})
+		rows = append(rows, [2]string{arg.Summary(), w.HelpOptions.ValueFormatter(arg)})
 	}
 	writeTwoColumns(w, rows)
 }
@@ -448,7 +459,7 @@ func writeFlags(w *helpWriter, groups [][]*Flag) {
 		}
 		for _, flag := range group {
 			if !flag.Hidden {
-				rows = append(rows, [2]string{formatFlag(haveShort, flag), w.helpFormatter(flag.Value)})
+				rows = append(rows, [2]string{formatFlag(haveShort, flag), w.HelpOptions.ValueFormatter(flag.Value)})
 			}
 		}
 	}
