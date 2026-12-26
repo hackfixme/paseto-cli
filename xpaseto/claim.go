@@ -66,19 +66,16 @@ func ClaimTimeConsistency() paseto.Rule {
 	return func(token paseto.Token) error {
 		iat, err := token.GetIssuedAt()
 		if err != nil {
-			//nolint:wrapcheck // It doesn't matter. The error is wrapped in Validate.
 			return err
 		}
 
 		nbf, err := token.GetNotBefore()
 		if err != nil {
-			//nolint:wrapcheck // It doesn't matter. The error is wrapped in Validate.
 			return err
 		}
 
 		exp, err := token.GetExpiration()
 		if err != nil {
-			//nolint:wrapcheck // It doesn't matter. The error is wrapped in Validate.
 			return err
 		}
 
@@ -194,7 +191,6 @@ func AllowSubjects(subs []string) paseto.Rule {
 	return func(token paseto.Token) error {
 		sub, err := token.GetSubject()
 		if err != nil {
-			//nolint:wrapcheck // It doesn't matter. The error is wrapped in Validate.
 			return err
 		}
 

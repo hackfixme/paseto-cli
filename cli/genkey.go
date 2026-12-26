@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -11,6 +12,8 @@ import (
 )
 
 // GenKey generates new keys.
+//
+//nolint:lll
 type GenKey struct {
 	ProtocolVersion ProtocolVersionOption `default:"4" env:"PASETO_VERSION" short:"v" help:"Version of the PASETO protocol. Valid values: 2,3,4"`
 	ProtocolPurpose paseto.Purpose        `arg:"" enum:"local,public" required:"" help:"PASETO protocol purpose; \"local\" for shared-key (symmetric) encryption or \"public\" for public-key (asymmetric) signing."`
@@ -40,7 +43,7 @@ func (c *GenKey) Run(appCtx *actx.Context) error {
 	return nil
 }
 
-func writeKey(appCtx *actx.Context, k *xpaseto.Key, outFile string, enc xpaseto.KeyEncoding) error {
+func writeKey(appCtx *actx.Context, k *xpaseto.Key, outFile string, enc xpaseto.KeyEncoding) (retErr error) {
 	var (
 		w     io.Writer
 		path  string
@@ -55,7 +58,11 @@ func writeKey(appCtx *actx.Context, k *xpaseto.Key, outFile string, enc xpaseto.
 		if err != nil {
 			return fmt.Errorf("failed opening file for writing key: %w", err)
 		}
-		defer f.Close()
+		defer func() {
+			if closeErr := f.Close(); closeErr != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("failed closing file for writing key: %w", closeErr))
+			}
+		}()
 		w = f
 	}
 

@@ -12,6 +12,8 @@ import (
 )
 
 // Parse parses and optionally validates a token.
+//
+//nolint:lll
 type Parse struct {
 	KeyFile           string              `required:"" short:"k" help:"Path to a key file to verify or decrypt the token (public key for signed tokens, shared key for encrypted tokens), or '-' to read the key from stdin."`
 	OutputFormat      xpaseto.TokenFormat `enum:"text,json" env:"PASETO_TOKEN_OUTPUT_FORMAT" default:"text" short:"o" help:"Token output format. Valid values: ${enum}"`

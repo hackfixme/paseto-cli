@@ -72,11 +72,11 @@ func (k Key) Encrypt(token *Token) (string, error) {
 	var out string
 	switch k.version {
 	case paseto.Version2:
-		out = token.V2Encrypt(k.key.(paseto.V2SymmetricKey))
+		out = token.V2Encrypt(mustKey[paseto.V2SymmetricKey](k.key))
 	case paseto.Version3:
-		out = token.V3Encrypt(k.key.(paseto.V3SymmetricKey), nil)
+		out = token.V3Encrypt(mustKey[paseto.V3SymmetricKey](k.key), nil)
 	case paseto.Version4:
-		out = token.V4Encrypt(k.key.(paseto.V4SymmetricKey), nil)
+		out = token.V4Encrypt(mustKey[paseto.V4SymmetricKey](k.key), nil)
 	}
 
 	return out, nil
@@ -122,11 +122,11 @@ func (k Key) Sign(token *Token) (string, error) {
 	var out string
 	switch k.version {
 	case paseto.Version2:
-		out = token.V2Sign(k.key.(paseto.V2AsymmetricSecretKey))
+		out = token.V2Sign(mustKey[paseto.V2AsymmetricSecretKey](k.key))
 	case paseto.Version3:
-		out = token.V3Sign(k.key.(paseto.V3AsymmetricSecretKey), nil)
+		out = token.V3Sign(mustKey[paseto.V3AsymmetricSecretKey](k.key), nil)
 	case paseto.Version4:
-		out = token.V4Sign(k.key.(paseto.V4AsymmetricSecretKey), nil)
+		out = token.V4Sign(mustKey[paseto.V4AsymmetricSecretKey](k.key), nil)
 	}
 
 	return out, nil
@@ -191,6 +191,7 @@ func newKeys(ver paseto.Version, purpose paseto.Purpose) [2]key {
 // KeyType represents the type of cryptographic key.
 type KeyType string
 
+// Key types supported by PASETO operations.
 const (
 	KeyTypePrivate   KeyType = "private"
 	KeyTypePublic    KeyType = "public"
@@ -222,10 +223,20 @@ func (kt KeyType) Long() string {
 // KeyEncoding represents the encoding format for keys.
 type KeyEncoding string
 
+// Key encodings supported for serialization.
 const (
 	KeyEncodingHex KeyEncoding = "hex"
 	KeyEncodingPEM KeyEncoding = "pem"
 )
+
+//nolint:ireturn // The type parameter is always a concrete PASETO key type.
+func mustKey[T any](k key) T {
+	typed, ok := k.(T)
+	if !ok {
+		panic(fmt.Sprintf("invalid key type: %T", k))
+	}
+	return typed
+}
 
 func keyType(key any) KeyType {
 	switch key.(type) {
@@ -255,6 +266,7 @@ func decodeKeyData(encData []byte) ([]byte, error) {
 	return dst, nil
 }
 
+//nolint:ireturn // The helper returns the internal key interface used by Key.
 func keyFromBytes(data []byte, ver paseto.Version, purpose paseto.Purpose, kt KeyType) (k key, err error) {
 	switch ver {
 	case paseto.Version2:

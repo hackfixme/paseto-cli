@@ -204,25 +204,24 @@ func TestNewKey(t *testing.T) {
 
 			assert.Equal(t, tt.expType, key.Type())
 
-			if tt.expPanic {
-				if tt.panicType == "newkey" {
-					invalidKey := Key{
-						key:     key.key,
-						public:  key.public,
-						version: paseto.Version("1"),
-						purpose: tt.purpose,
-						typ:     tt.expType,
-					}
-					assert.PanicsWithError(t, "invalid protocol: unsupported PASETO version", func() {
-						invalidKey.Public()
-					})
-				} else {
-					key.public = mockInvalidKey{}
-					assert.PanicsWithValue(t, "invalid key type: xpaseto.mockInvalidKey", func() {
-						key.Public()
-					})
+			switch {
+			case tt.expPanic && tt.panicType == "newkey":
+				invalidKey := Key{
+					key:     key.key,
+					public:  key.public,
+					version: paseto.Version("1"),
+					purpose: tt.purpose,
+					typ:     tt.expType,
 				}
-			} else {
+				assert.PanicsWithError(t, "invalid protocol: unsupported PASETO version", func() {
+					invalidKey.Public()
+				})
+			case tt.expPanic:
+				key.public = mockInvalidKey{}
+				assert.PanicsWithValue(t, "invalid key type: xpaseto.mockInvalidKey", func() {
+					key.Public()
+				})
+			default:
 				publicKey := key.Public()
 				if tt.expPublic {
 					require.NotNil(t, publicKey)
@@ -239,6 +238,8 @@ func TestNewKey(t *testing.T) {
 }
 
 func TestKey_Encrypt(t *testing.T) {
+	const symmetricKeyError = "encrypting only works with symmetric keys"
+
 	tests := []struct {
 		name    string
 		version paseto.Version
@@ -290,7 +291,7 @@ func TestKey_Encrypt(t *testing.T) {
 			purpose: paseto.Public,
 			keyType: KeyTypePrivate,
 			claims:  []Claim{ClaimSubject("user")},
-			expErr:  "encrypting only works with symmetric keys",
+			expErr:  symmetricKeyError,
 		},
 		{
 			name:    "err/v3_public_key_encryption",
@@ -298,7 +299,7 @@ func TestKey_Encrypt(t *testing.T) {
 			purpose: paseto.Public,
 			keyType: KeyTypePrivate,
 			claims:  []Claim{ClaimSubject("user")},
-			expErr:  "encrypting only works with symmetric keys",
+			expErr:  symmetricKeyError,
 		},
 		{
 			name:    "err/v4_public_key_encryption",
@@ -306,7 +307,7 @@ func TestKey_Encrypt(t *testing.T) {
 			purpose: paseto.Public,
 			keyType: KeyTypePrivate,
 			claims:  []Claim{ClaimSubject("user")},
-			expErr:  "encrypting only works with symmetric keys",
+			expErr:  symmetricKeyError,
 		},
 		{
 			name:    "err/v2_asymmetric_public_key_encryption",
@@ -314,7 +315,7 @@ func TestKey_Encrypt(t *testing.T) {
 			purpose: paseto.Public,
 			keyType: KeyTypePublic,
 			claims:  []Claim{ClaimSubject("user")},
-			expErr:  "encrypting only works with symmetric keys",
+			expErr:  symmetricKeyError,
 		},
 	}
 
@@ -347,12 +348,12 @@ func TestKey_Encrypt(t *testing.T) {
 			for _, claim := range tt.claims {
 				switch v := claim.Value.(type) {
 				case string:
-					val, err := parsedToken.GetString(claim.Code)
-					require.NoError(t, err)
+					val, claimErr := parsedToken.GetString(claim.Code)
+					require.NoError(t, claimErr)
 					assert.Equal(t, v, val)
 				case time.Time:
-					val, err := parsedToken.GetTime(claim.Code)
-					require.NoError(t, err)
+					val, claimErr := parsedToken.GetTime(claim.Code)
+					require.NoError(t, claimErr)
 					assert.Equal(t, v, val)
 				}
 			}
@@ -480,8 +481,8 @@ func TestKey_Render(t *testing.T) {
 			)
 
 			if tt.keyType == KeyTypePublic {
-				privateKey, err := NewKey(tt.version, tt.purpose, nil)
-				require.NoError(t, err)
+				privateKey, keyErr := NewKey(tt.version, tt.purpose, nil)
+				require.NoError(t, keyErr)
 				key = privateKey.Public()
 				require.NotNil(t, key)
 			} else {
@@ -549,8 +550,8 @@ func TestKey_Sign(t *testing.T) {
 			)
 
 			if tt.keyType == KeyTypePublic {
-				privKey, err := NewKey(tt.version, tt.purpose, nil)
-				require.NoError(t, err)
+				privKey, keyErr := NewKey(tt.version, tt.purpose, nil)
+				require.NoError(t, keyErr)
 				key = privKey.Public()
 			} else {
 				key, err = NewKey(tt.version, tt.purpose, nil)
@@ -570,8 +571,8 @@ func TestKey_Sign(t *testing.T) {
 				assert.NoError(t, err)
 				assert.NotEmpty(t, signedToken)
 
-				protocol, err := TokenProtocol(signedToken)
-				assert.NoError(t, err)
+				protocol, protocolErr := TokenProtocol(signedToken)
+				assert.NoError(t, protocolErr)
 				assert.Equal(t, tt.version, protocol.Version())
 				assert.Equal(t, tt.purpose, protocol.Purpose())
 			}
@@ -660,7 +661,7 @@ func TestKey_Write(t *testing.T) {
 			writer:   &bytes.Buffer{},
 			encoding: KeyEncodingPEM,
 			extra:    false,
-			validate: func(t *testing.T, output string, key *Key) {
+			validate: func(t *testing.T, output string, _ *Key) {
 				lines := strings.Split(strings.TrimSpace(output), "\n")
 				assert.GreaterOrEqual(t, len(lines), 3) // At least header, content, footer
 				assert.Equal(t, "-----BEGIN SYMMETRIC KEY-----", lines[0])
@@ -673,7 +674,7 @@ func TestKey_Write(t *testing.T) {
 			writer:   &bytes.Buffer{},
 			encoding: KeyEncodingPEM,
 			extra:    false,
-			validate: func(t *testing.T, output string, key *Key) {
+			validate: func(t *testing.T, output string, _ *Key) {
 				lines := strings.Split(strings.TrimSpace(output), "\n")
 				assert.GreaterOrEqual(t, len(lines), 3)
 				assert.Equal(t, "-----BEGIN PRIVATE KEY-----", lines[0])
@@ -686,7 +687,7 @@ func TestKey_Write(t *testing.T) {
 			writer:   &bytes.Buffer{},
 			encoding: KeyEncodingPEM,
 			extra:    false,
-			validate: func(t *testing.T, output string, key *Key) {
+			validate: func(t *testing.T, output string, _ *Key) {
 				lines := strings.Split(strings.TrimSpace(output), "\n")
 				assert.GreaterOrEqual(t, len(lines), 3)
 				assert.Equal(t, "-----BEGIN PUBLIC KEY-----", lines[0])
@@ -716,15 +717,15 @@ func TestKey_Write(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.key.Write(tt.writer, tt.encoding, tt.extra)
+			writeErr := tt.key.Write(tt.writer, tt.encoding, tt.extra)
 
 			if tt.expErr != "" {
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expErr)
+				require.Error(t, writeErr)
+				assert.Contains(t, writeErr.Error(), tt.expErr)
 				return
 			}
 
-			require.NoError(t, err)
+			require.NoError(t, writeErr)
 
 			buf, ok := tt.writer.(*bytes.Buffer)
 			require.True(t, ok)
@@ -973,10 +974,10 @@ type mockInvalidKey struct{}
 func (m mockInvalidKey) ExportHex() string   { return "" }
 func (m mockInvalidKey) ExportBytes() []byte { return nil }
 
-// errorWriter is a test helper that always returns an error on Write
+// errorWriter is a test helper that always returns an error on Write.
 type errorWriter struct{}
 
-func (ew errorWriter) Write(p []byte) (n int, err error) {
+func (ew errorWriter) Write(_ []byte) (n int, err error) {
 	return 0, errors.New("write error")
 }
 

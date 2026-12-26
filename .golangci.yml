@@ -148,6 +148,13 @@ linters:
         - gocognit
         - lll
     wrapcheck:
+      # These APIs already provide sufficient context or are wrapped by callers.
+      extra-ignore-sigs:
+        - '(*github.com/alecthomas/kong.Context).Run('
+        - '(*github.com/alecthomas/kong.Kong).Parse('
+        - '(*github.com/alecthomas/kong.Scanner).PopValueInto('
+        - 'os.Setenv('
+        - '(aidanwoods.dev/go-paseto.Token).'
       # An array of strings that specify globs of packages to ignore.
       # Default: []
       ignore-package-globs:

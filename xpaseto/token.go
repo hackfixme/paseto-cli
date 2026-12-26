@@ -16,6 +16,7 @@ import (
 // TokenFormat represents the output format for token display.
 type TokenFormat string
 
+// Token output formats supported by Token.Write.
 const (
 	TokenFormatText TokenFormat = "text"
 	TokenFormatJSON TokenFormat = "json"
@@ -80,21 +81,21 @@ func ParseToken(key *Key, token string) (*Token, error) {
 	switch key.version {
 	case paseto.Version2:
 		if key.purpose == paseto.Local {
-			tk, err = parser.ParseV2Local(key.key.(paseto.V2SymmetricKey), token)
+			tk, err = parser.ParseV2Local(mustKey[paseto.V2SymmetricKey](key.key), token)
 		} else {
-			tk, err = parser.ParseV2Public(key.key.(paseto.V2AsymmetricPublicKey), token)
+			tk, err = parser.ParseV2Public(mustKey[paseto.V2AsymmetricPublicKey](key.key), token)
 		}
 	case paseto.Version3:
 		if key.purpose == paseto.Local {
-			tk, err = parser.ParseV3Local(key.key.(paseto.V3SymmetricKey), token, nil)
+			tk, err = parser.ParseV3Local(mustKey[paseto.V3SymmetricKey](key.key), token, nil)
 		} else {
-			tk, err = parser.ParseV3Public(key.key.(paseto.V3AsymmetricPublicKey), token, nil)
+			tk, err = parser.ParseV3Public(mustKey[paseto.V3AsymmetricPublicKey](key.key), token, nil)
 		}
 	case paseto.Version4:
 		if key.purpose == paseto.Local {
-			tk, err = parser.ParseV4Local(key.key.(paseto.V4SymmetricKey), token, nil)
+			tk, err = parser.ParseV4Local(mustKey[paseto.V4SymmetricKey](key.key), token, nil)
 		} else {
-			tk, err = parser.ParseV4Public(key.key.(paseto.V4AsymmetricPublicKey), token, nil)
+			tk, err = parser.ParseV4Public(mustKey[paseto.V4AsymmetricPublicKey](key.key), token, nil)
 		}
 	}
 
@@ -161,14 +162,14 @@ func (tk *Token) Validate(
 	extraRules ...paseto.Rule,
 ) (err error) {
 	timeNow := timeNowFn()
-	defaultRules := []paseto.Rule{
+	rules := make([]paseto.Rule, 0, 4+len(extraRules))
+	rules = append(rules,
 		ClaimTimeConsistency(),
 		NotIssuedAfter(timeNow, timeSkewTolerance),
 		NotBeforeNbf(timeNow, timeSkewTolerance),
 		NotExpired(timeNow, timeSkewTolerance),
-	}
-
-	rules := append(defaultRules, extraRules...)
+	)
+	rules = append(rules, extraRules...)
 
 	for _, rule := range rules {
 		if err = rule(*tk.Token); err != nil {

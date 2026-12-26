@@ -15,9 +15,11 @@ import (
 )
 
 // Sign generates a new signed token.
+//
+//nolint:lll
 type Sign struct {
 	ProtocolVersion ProtocolVersionOption `default:"4" env:"PASETO_VERSION" short:"v" help:"Version of the PASETO protocol. Valid values: 2,3,4"`
-	KeyFile         string                `required:"" short:"k" help:"Path to a private key file to sign the token, or '-' to read the key from stdin."` //nolint:lll // Keep the full description in CLI help.
+	KeyFile         string                `required:"" short:"k" help:"Path to a private key file to sign the token, or '-' to read the key from stdin."`
 	Expiration      time.Time             `env:"PASETO_TOKEN_EXPIRATION" default:"1h" short:"e" type:"expiration" help:"Token expiration as a duration from now (e.g. 5m, 1h, 3d, 1M3d, 1Y) or a future timestamp in RFC 3339 format (e.g. %s)."`
 	Claims          ClaimsOption          `name:"claim" placeholder:"CLAIM" type:"claims" short:"c" help:"key=value pair to add to the token (e.g. role=admin), or '-' to read claims as JSON from stdin. Can be specified multiple times."`
 }
@@ -64,7 +66,9 @@ func (c *Sign) Run(kctx *kong.Context, appCtx *actx.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(appCtx.Stdout, tokenSigned)
+	if _, writeErr := fmt.Fprintln(appCtx.Stdout, tokenSigned); writeErr != nil {
+		return fmt.Errorf("failed writing signed token: %w", writeErr)
+	}
 
 	return nil
 }

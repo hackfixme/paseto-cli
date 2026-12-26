@@ -276,7 +276,7 @@ func TestTokenValidate(t *testing.T) {
 			},
 			tolerance: tolerance,
 			extraRules: []paseto.Rule{
-				func(token paseto.Token) error {
+				func(_ paseto.Token) error {
 					return assert.AnError
 				},
 			},
@@ -301,6 +301,7 @@ func TestTokenValidate(t *testing.T) {
 	}
 }
 
+//nolint:gosec // Test tokens are not credentials.
 func TestTokenProtocol(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -381,14 +382,14 @@ func TestTokenProtocol(t *testing.T) {
 }
 
 func TestTokenWrite(t *testing.T) {
-	tok, err := NewToken(timeNowFn,
+	tok, tokenErr := NewToken(timeNowFn,
 		ClaimIssuer("test-issuer"),
 		ClaimSubject("test-subject"),
 		NewClaim("role", "", "admin"),
 		NewClaim("scope", "", "read"),
 		NewClaim("nested", "", map[string]any{"one": 1}),
 	)
-	require.NoError(t, err)
+	require.NoError(t, tokenErr)
 
 	tests := []struct {
 		name   string
@@ -426,8 +427,8 @@ scope:   read
 			writer: &bytes.Buffer{},
 			verify: func(t *testing.T, output string) {
 				var claims map[string]any
-				err := json.Unmarshal([]byte(output), &claims)
-				require.NoError(t, err)
+				unmarshalErr := json.Unmarshal([]byte(output), &claims)
+				require.NoError(t, unmarshalErr)
 				assert.Equal(t, "test-issuer", claims["iss"])
 				assert.Equal(t, "test-subject", claims["sub"])
 				assert.Equal(t, "admin", claims["role"])
@@ -464,15 +465,15 @@ scope:   read
 				buf = &bytes.Buffer{}
 			}
 
-			err := tt.token.Write(tt.writer, tt.format)
+			writeErr := tt.token.Write(tt.writer, tt.format)
 
 			if tt.expErr != "" {
-				assert.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expErr)
+				assert.Error(t, writeErr)
+				assert.Contains(t, writeErr.Error(), tt.expErr)
 				return
 			}
 
-			require.NoError(t, err)
+			require.NoError(t, writeErr)
 			output := buf.String()
 			if tt.verify != nil {
 				tt.verify(t, output)
@@ -481,16 +482,16 @@ scope:   read
 	}
 }
 
-// keyTokenPair holds a key and its corresponding encoded token
+// keyTokenPair holds a key and its corresponding encoded token.
 type keyTokenPair struct {
 	key   *Key
 	token string
 }
 
-// createTestKeyTokens creates all combinations of keys and tokens for testing
+// createTestKeyTokens creates all combinations of keys and tokens for testing.
 func createTestKeyTokens(t *testing.T) map[string]keyTokenPair {
-	testToken, err := NewToken(timeNowFn, ClaimIssuer("test"))
-	require.NoError(t, err)
+	testToken, tokenErr := NewToken(timeNowFn, ClaimIssuer("test"))
+	require.NoError(t, tokenErr)
 
 	versions := []paseto.Version{paseto.Version2, paseto.Version3, paseto.Version4}
 	purposes := []paseto.Purpose{paseto.Local, paseto.Public}
@@ -499,20 +500,20 @@ func createTestKeyTokens(t *testing.T) map[string]keyTokenPair {
 
 	for _, ver := range versions {
 		for _, purpose := range purposes {
-			key, err := NewKey(ver, purpose, nil)
-			require.NoError(t, err)
+			key, keyErr := NewKey(ver, purpose, nil)
+			require.NoError(t, keyErr)
 
 			var token string
 			var keyName string
 
 			if purpose == paseto.Local {
-				token, err = key.Encrypt(testToken)
+				token, keyErr = key.Encrypt(testToken)
 				keyName = fmt.Sprintf("%s_local", ver)
 			} else {
-				token, err = key.Sign(testToken)
+				token, keyErr = key.Sign(testToken)
 				keyName = fmt.Sprintf("%s_public", ver)
 			}
-			require.NoError(t, err)
+			require.NoError(t, keyErr)
 
 			result[keyName] = keyTokenPair{key: key, token: token}
 		}
@@ -521,16 +522,16 @@ func createTestKeyTokens(t *testing.T) map[string]keyTokenPair {
 	return result
 }
 
-// verifyTestIssuer is a common verification function
+// verifyTestIssuer is a common verification function.
 func verifyTestIssuer(t *testing.T, tok *Token) {
 	iss, err := tok.GetIssuer()
 	require.NoError(t, err)
 	assert.Equal(t, "test", iss)
 }
 
-// failingWriter always returns an error on Write
+// failingWriter always returns an error on Write.
 type failingWriter struct{}
 
-func (fw *failingWriter) Write(p []byte) (n int, err error) {
+func (fw *failingWriter) Write(_ []byte) (n int, err error) {
 	return 0, assert.AnError
 }

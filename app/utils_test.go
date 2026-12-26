@@ -23,19 +23,19 @@ type testApp struct {
 	flushOutputs   func() error
 }
 
+//nolint:unparam // Keep the options vararg available for test callers.
 func newTestApp(ctx context.Context, options ...Option) (*testApp, error) {
 	stdoutW, stderrW := newHookWriter(ctx), newHookWriter(ctx)
 
 	env := &mockEnv{env: map[string]string{}}
-	opts := []Option{
+	opts := append([]Option{
 		WithContext(ctx),
 		WithFDs(bytes.NewReader(nil), stdoutW, stderrW),
 		WithFS(memoryfs.New()),
 		WithLogger(false, false),
 		WithEnv(env),
 		WithTimeNow(func() time.Time { return timeNow }),
-	}
-	opts = append(opts, options...)
+	}, options...)
 	app, err := New("paseto", opts...)
 	if err != nil {
 		return nil, err
@@ -47,14 +47,14 @@ func newTestApp(ctx context.Context, options ...Option) (*testApp, error) {
 	}
 	tapp.flushOutputs = func() error {
 		stdoutW.Reset()
-		if _, err := stdoutW.ReadFrom(stdoutW.tmp); err != nil {
-			return err
+		if _, readErr := stdoutW.ReadFrom(stdoutW.tmp); readErr != nil {
+			return readErr
 		}
 		stdoutW.tmp.Reset()
 
 		stderrW.Reset()
-		if _, err := stderrW.ReadFrom(stderrW.tmp); err != nil {
-			return err
+		if _, readErr := stderrW.ReadFrom(stderrW.tmp); readErr != nil {
+			return readErr
 		}
 		stderrW.tmp.Reset()
 
@@ -138,6 +138,8 @@ func newHookWriter(ctx context.Context) *hookWriter {
 // if there's a match of the provided regex pattern.
 // If matchIdx > 0, it writes the matched element at that index. This is useful
 // for returning substrings.
+//
+//nolint:unused // Keep this convenience helper available for future tests.
 func (hw *hookWriter) waitFor(rxPat string, matchIdx int, wCh chan string) {
 	rx := regexp.MustCompile(rxPat)
 
@@ -178,6 +180,8 @@ func (hw *hookWriter) Write(p []byte) (n int, err error) {
 // assertion handling function that cancels the context prematurely and fails
 // the test if the assertion fails. This is done to avoid waiting for the
 // context timeout to be reached.
+//
+//nolint:unparam // Keep the timeout configurable for future tests.
 func newTestContext(t *testing.T, timeout time.Duration) (
 	ctx context.Context, cancelCtx func(), assertHandler func(bool),
 ) {

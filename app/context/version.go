@@ -10,10 +10,11 @@ import (
 )
 
 // The semantic version of the application.
-// This can be overriden by vcsVersion.
+// This can be overridden by vcsVersion.
 const version = "0.2.0"
 
 var (
+	//nolint:gochecknoglobals // Populated at build time via -ldflags.
 	vcsVersion string // version from VCS set at build time
 	// Simplified semver regex. A more complete one can be found on https://semver.org/
 	versionRx = regexp.MustCompile(`^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*).*`)

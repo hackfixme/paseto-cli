@@ -46,12 +46,12 @@ func WithFS(fs vfs.FileSystem) Option {
 }
 
 // WithLogger initializes the logger used by the application.
-func WithLogger(isStdoutTTY, isStderrTTY bool) Option {
+func WithLogger(_, isStderrTTY bool) Option {
 	return func(app *App) {
 		lvl := &slog.LevelVar{}
 		lvl.Set(slog.LevelInfo)
 		logger := slog.New(
-			tint.NewHandler(app.ctx.Stderr, &tint.Options{
+			tint.NewTextHandler(app.ctx.Stderr, &tint.Options{
 				Level:      lvl,
 				NoColor:    !isStderrTTY,
 				TimeFormat: "2006-01-02 15:04:05.000",

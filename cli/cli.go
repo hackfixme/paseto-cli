@@ -55,7 +55,7 @@ func New(appCtx *actx.Context, version string) (*CLI, error) {
 		},
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed creating CLI: %w", err)
 	}
 
 	c.kong = kparser

@@ -43,7 +43,10 @@ func (ClaimsMapper) Decode(kctx *kong.DecodeContext, target reflect.Value) error
 		return err
 	}
 
-	co := target.Interface().(ClaimsOption)
+	co, ok := target.Interface().(ClaimsOption)
+	if !ok {
+		return fmt.Errorf("expected ClaimsOption, got %T", target.Interface())
+	}
 	if co.fromArgs == nil {
 		co.fromArgs = make(map[string]any)
 	}
@@ -95,11 +98,11 @@ func (em ExpirationMapper) Decode(kctx *kong.DecodeContext, target reflect.Value
 
 	timeNow := em.timeNow()
 
-	t, err := time.Parse(time.RFC3339, value)
-	if err != nil {
-		dur, err := xtime.ParseDuration(value)
-		if err != nil {
-			return err
+	t, parseErr := time.Parse(time.RFC3339, value)
+	if parseErr != nil {
+		dur, durationErr := xtime.ParseDuration(value)
+		if durationErr != nil {
+			return durationErr
 		}
 		t = timeNow.Add(dur)
 	}
@@ -125,7 +128,7 @@ var _ encoding.TextUnmarshaler = (*ProtocolVersionOption)(nil)
 func (o *ProtocolVersionOption) UnmarshalText(text []byte) error {
 	ver, err := strconv.Atoi(string(text))
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid protocol version: %w", err)
 	}
 
 	*o = ProtocolVersionOption(paseto.Version(fmt.Sprintf("v%d", ver)))

@@ -18,6 +18,13 @@ import (
 	"go.hackfix.me/paseto-cli/xpaseto"
 )
 
+const (
+	protocolVersionFlag = "--protocol-version"
+	keyFileFlag         = "--key-file"
+	v2SymKeyFile        = "/v2-sym.key"
+)
+
+//nolint:tparallel // Subtests share a stateful App and run sequentially.
 func TestAppGenkeyOK(t *testing.T) {
 	t.Parallel()
 
@@ -255,7 +262,7 @@ func TestAppGenkeyOK(t *testing.T) {
 		name := fmt.Sprintf("%s/%s/%s/%s", tc.purpose, tc.version, tc.encoding, out)
 		t.Run(name, func(t *testing.T) {
 			args = append(args,
-				string(tc.purpose), "--protocol-version", string(tc.version)[1:],
+				string(tc.purpose), protocolVersionFlag, string(tc.version)[1:],
 				"--encoding", string(tc.encoding),
 			)
 			err = app.Run(args...)
@@ -269,7 +276,8 @@ func TestAppGenkeyOK(t *testing.T) {
 					kt     = keyType(tc.purpose, i)
 					keyEnc []byte
 				)
-				if tc.out == "" && tc.encoding == xpaseto.KeyEncodingHex && tc.purpose == paseto.Public {
+				switch {
+				case tc.out == "" && tc.encoding == xpaseto.KeyEncodingHex && tc.purpose == paseto.Public:
 					var (
 						ktStr []byte
 						found bool
@@ -277,9 +285,9 @@ func TestAppGenkeyOK(t *testing.T) {
 					ktStr, keyEnc, found = bytes.Cut(bytes.Trim(outLines[i], "\n"), []byte(": "))
 					require.True(t, found)
 					assert.Equal(t, kt.Long(), string(ktStr))
-				} else if tc.out == "" {
+				case tc.out == "":
 					keyEnc = bytes.Trim(stdout, "\n")
-				} else {
+				default:
 					path := fmt.Sprintf("/%s-%s.key", tc.version, kt.Short())
 					keyEnc, err = vfs.ReadFile(app.ctx.FS, path)
 					h(assert.NoError(t, err))
@@ -287,8 +295,8 @@ func TestAppGenkeyOK(t *testing.T) {
 
 				if tc.encoding == xpaseto.KeyEncodingHex {
 					key := make([]byte, hex.DecodedLen(len(keyEnc)))
-					n, err := hex.Decode(key, keyEnc)
-					h(assert.NoError(t, err))
+					n, decodeErr := hex.Decode(key, keyEnc)
+					h(assert.NoError(t, decodeErr))
 					h(assert.Equal(t, expKeyLen, n))
 				} else {
 					keyBlock, rest := pem.Decode(keyEnc)
@@ -301,6 +309,7 @@ func TestAppGenkeyOK(t *testing.T) {
 	}
 }
 
+//nolint:tparallel // Subtests share a stateful App and run sequentially.
 func TestAppGenkeyErr(t *testing.T) {
 	t.Parallel()
 
@@ -326,7 +335,7 @@ func TestAppGenkeyErr(t *testing.T) {
 		},
 		{
 			name:   "invalid_version",
-			args:   []string{"genkey", "local", "--protocol-version", "1"},
+			args:   []string{"genkey", "local", protocolVersionFlag, "1"},
 			expErr: `--protocol-version: invalid version`,
 		},
 	}
@@ -347,6 +356,7 @@ func TestAppGenkeyErr(t *testing.T) {
 	}
 }
 
+//nolint:tparallel // Subtests share a stateful App and run sequentially.
 func TestAppSignOK(t *testing.T) {
 	t.Parallel()
 
@@ -481,17 +491,17 @@ func TestAppSignOK(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			key, err := xpaseto.NewKey(tc.version, paseto.Public, nil)
-			h(assert.NoError(t, err))
+			key, keyErr := xpaseto.NewKey(tc.version, paseto.Public, nil)
+			h(assert.NoError(t, keyErr))
 
 			path := fmt.Sprintf("/%s-%s.key", tc.version, xpaseto.KeyTypePrivate.Short())
-			f, err := app.ctx.FS.Create(path)
-			h(assert.NoError(t, err))
-			err = key.Write(f, tc.encoding, false)
-			h(assert.NoError(t, err))
+			f, fileErr := app.ctx.FS.Create(path)
+			h(assert.NoError(t, fileErr))
+			writeErr := key.Write(f, tc.encoding, false)
+			h(assert.NoError(t, writeErr))
 
 			args := []string{
-				"sign", "--protocol-version", string(tc.version)[1:], "--key-file", path,
+				"sign", protocolVersionFlag, string(tc.version)[1:], keyFileFlag, path,
 			}
 
 			if tc.expiration != "" {
@@ -508,19 +518,20 @@ func TestAppSignOK(t *testing.T) {
 				app.ctx.Stdin = strings.NewReader(string(claimsJSON))
 			}
 
-			err = app.Run(args...)
-			h(assert.NoError(t, err))
+			runErr := app.Run(args...)
+			h(assert.NoError(t, runErr))
 			h(assert.Empty(t, app.stderr.Bytes()))
 
 			stdout := strings.Trim(app.stdout.String(), "\n")
-			tp, err := xpaseto.TokenProtocol(stdout)
+			tp, protocolErr := xpaseto.TokenProtocol(stdout)
+			h(assert.NoError(t, protocolErr))
 			h(assert.Equal(t, fmt.Sprintf("%s.public.", tc.version), tp.Header()))
 
-			token, err := xpaseto.ParseToken(key.Public(), stdout)
-			h(assert.NoError(t, err))
+			token, parseErr := xpaseto.ParseToken(key.Public(), stdout)
+			h(assert.NoError(t, parseErr))
 
-			gotClaims, err := token.Claims()
-			h(assert.NoError(t, err))
+			gotClaims, claimsErr := token.Claims()
+			h(assert.NoError(t, claimsErr))
 			h(assert.Equal(t, tc.expClaims, gotClaims))
 		})
 	}
@@ -542,6 +553,7 @@ func TestAppSignOK(t *testing.T) {
 	})
 }
 
+//nolint:tparallel // Subtests share a stateful App and run sequentially.
 func TestAppSignErr(t *testing.T) {
 	t.Parallel()
 
@@ -558,17 +570,17 @@ func TestAppSignErr(t *testing.T) {
 		},
 		{
 			name:   "missing_key_file",
-			args:   []string{"sign", "--key-file", "/missing.key"},
+			args:   []string{"sign", keyFileFlag, "/missing.key"},
 			expErr: `failed reading key file '/missing.key': file does not exist`,
 		},
 		{
 			name:   "stdin_key_and_claims",
-			args:   []string{"sign", "--key-file", "-", "--claim", "-"},
+			args:   []string{"sign", keyFileFlag, "-", "--claim", "-"},
 			expErr: `sign: cannot read private key and claims from stdin at the same time`,
 		},
 		{
 			name:   "invalid_version",
-			args:   []string{"sign", "--protocol-version", "1"},
+			args:   []string{"sign", protocolVersionFlag, "1"},
 			expErr: `--protocol-version: invalid version`,
 		},
 		{
@@ -595,25 +607,26 @@ func TestAppSignErr(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			args := tc.args
 			if tc.keyFile != "" {
-				key, err := xpaseto.NewKey(paseto.Version4, paseto.Public, nil)
-				h(assert.NoError(t, err))
+				key, keyErr := xpaseto.NewKey(paseto.Version4, paseto.Public, nil)
+				h(assert.NoError(t, keyErr))
 
-				f, err := app.ctx.FS.Create(tc.keyFile)
-				h(assert.NoError(t, err))
-				err = key.Write(f, xpaseto.KeyEncodingHex, false)
-				h(assert.NoError(t, err))
+				f, fileErr := app.ctx.FS.Create(tc.keyFile)
+				h(assert.NoError(t, fileErr))
+				writeErr := key.Write(f, xpaseto.KeyEncodingHex, false)
+				h(assert.NoError(t, writeErr))
 
-				args = append(args, "--key-file", tc.keyFile)
+				args = append(args, keyFileFlag, tc.keyFile)
 			}
 
-			err = app.Run(args...)
-			h(assert.EqualError(t, err, tc.expErr))
+			runErr := app.Run(args...)
+			h(assert.EqualError(t, runErr, tc.expErr))
 			h(assert.Empty(t, app.stdout.Bytes()))
 			h(assert.Empty(t, app.stderr.Bytes()))
 		})
 	}
 }
 
+//nolint:tparallel // Subtests share a stateful App and run sequentially.
 func TestAppEncryptOK(t *testing.T) {
 	t.Parallel()
 
@@ -748,17 +761,17 @@ func TestAppEncryptOK(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			key, err := xpaseto.NewKey(tc.version, paseto.Local, nil)
-			h(assert.NoError(t, err))
+			key, keyErr := xpaseto.NewKey(tc.version, paseto.Local, nil)
+			h(assert.NoError(t, keyErr))
 
 			path := fmt.Sprintf("/%s-%s.key", tc.version, xpaseto.KeyTypePrivate.Short())
-			f, err := app.ctx.FS.Create(path)
-			h(assert.NoError(t, err))
-			err = key.Write(f, tc.encoding, false)
-			h(assert.NoError(t, err))
+			f, fileErr := app.ctx.FS.Create(path)
+			h(assert.NoError(t, fileErr))
+			writeErr := key.Write(f, tc.encoding, false)
+			h(assert.NoError(t, writeErr))
 
 			args := []string{
-				"encrypt", "--protocol-version", string(tc.version)[1:], "--key-file", path,
+				"encrypt", protocolVersionFlag, string(tc.version)[1:], keyFileFlag, path,
 			}
 
 			if tc.expiration != "" {
@@ -775,19 +788,20 @@ func TestAppEncryptOK(t *testing.T) {
 				app.ctx.Stdin = strings.NewReader(string(claimsJSON))
 			}
 
-			err = app.Run(args...)
-			h(assert.NoError(t, err))
+			runErr := app.Run(args...)
+			h(assert.NoError(t, runErr))
 			h(assert.Empty(t, app.stderr.Bytes()))
 
 			stdout := strings.Trim(app.stdout.String(), "\n")
-			tp, err := xpaseto.TokenProtocol(stdout)
+			tp, protocolErr := xpaseto.TokenProtocol(stdout)
+			h(assert.NoError(t, protocolErr))
 			h(assert.Equal(t, fmt.Sprintf("%s.local.", tc.version), tp.Header()))
 
-			token, err := xpaseto.ParseToken(key, stdout)
-			h(assert.NoError(t, err))
+			token, parseErr := xpaseto.ParseToken(key, stdout)
+			h(assert.NoError(t, parseErr))
 
-			gotClaims, err := token.Claims()
-			h(assert.NoError(t, err))
+			gotClaims, claimsErr := token.Claims()
+			h(assert.NoError(t, claimsErr))
 			h(assert.Equal(t, tc.expClaims, gotClaims))
 		})
 	}
@@ -809,6 +823,7 @@ func TestAppEncryptOK(t *testing.T) {
 	})
 }
 
+//nolint:tparallel // Subtests share a stateful App and run sequentially.
 func TestAppEncryptErr(t *testing.T) {
 	t.Parallel()
 
@@ -825,17 +840,17 @@ func TestAppEncryptErr(t *testing.T) {
 		},
 		{
 			name:   "missing_key_file",
-			args:   []string{"encrypt", "--key-file", "/missing.key"},
+			args:   []string{"encrypt", keyFileFlag, "/missing.key"},
 			expErr: `failed reading key file '/missing.key': file does not exist`,
 		},
 		{
 			name:   "stdin_key_and_claims",
-			args:   []string{"encrypt", "--key-file", "-", "--claim", "-"},
+			args:   []string{"encrypt", keyFileFlag, "-", "--claim", "-"},
 			expErr: `encrypt: cannot read key and claims from stdin at the same time`,
 		},
 		{
 			name:   "invalid_version",
-			args:   []string{"encrypt", "--protocol-version", "1"},
+			args:   []string{"encrypt", protocolVersionFlag, "1"},
 			expErr: `--protocol-version: invalid version`,
 		},
 		{
@@ -862,25 +877,26 @@ func TestAppEncryptErr(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			args := tc.args
 			if tc.keyFile != "" {
-				key, err := xpaseto.NewKey(paseto.Version4, paseto.Local, nil)
-				h(assert.NoError(t, err))
+				key, keyErr := xpaseto.NewKey(paseto.Version4, paseto.Local, nil)
+				h(assert.NoError(t, keyErr))
 
-				f, err := app.ctx.FS.Create(tc.keyFile)
-				h(assert.NoError(t, err))
-				err = key.Write(f, xpaseto.KeyEncodingHex, false)
-				h(assert.NoError(t, err))
+				f, fileErr := app.ctx.FS.Create(tc.keyFile)
+				h(assert.NoError(t, fileErr))
+				writeErr := key.Write(f, xpaseto.KeyEncodingHex, false)
+				h(assert.NoError(t, writeErr))
 
-				args = append(args, "--key-file", tc.keyFile)
+				args = append(args, keyFileFlag, tc.keyFile)
 			}
 
-			err = app.Run(args...)
-			h(assert.EqualError(t, err, tc.expErr))
+			runErr := app.Run(args...)
+			h(assert.EqualError(t, runErr, tc.expErr))
 			h(assert.Empty(t, app.stdout.Bytes()))
 			h(assert.Empty(t, app.stderr.Bytes()))
 		})
 	}
 }
 
+//nolint:tparallel // Subtests share a stateful App and run sequentially.
 func TestAppParseOK(t *testing.T) {
 	t.Parallel()
 
@@ -1048,8 +1064,8 @@ b:    2.5
 	for _, tc := range testCases {
 		name := fmt.Sprintf("%s/%s/%s/%s", tc.purpose, tc.version, tc.encoding, tc.variant)
 		t.Run(name, func(t *testing.T) {
-			key, err := xpaseto.NewKey(tc.version, tc.purpose, nil)
-			h(assert.NoError(t, err))
+			key, keyErr := xpaseto.NewKey(tc.version, tc.purpose, nil)
+			h(assert.NoError(t, keyErr))
 
 			kt := xpaseto.KeyTypeSymmetric
 			op := key.Encrypt
@@ -1059,26 +1075,26 @@ b:    2.5
 				key = key.Public()
 			}
 			path := fmt.Sprintf("/%s-%s.key", tc.version, kt.Short())
-			f, err := app.ctx.FS.Create(path)
-			h(assert.NoError(t, err))
-			err = key.Write(f, tc.encoding, false)
-			h(assert.NoError(t, err))
+			f, fileErr := app.ctx.FS.Create(path)
+			h(assert.NoError(t, fileErr))
+			writeErr := key.Write(f, tc.encoding, false)
+			h(assert.NoError(t, writeErr))
 
-			token, err := xpaseto.NewToken(app.ctx.TimeNow, tc.claims...)
-			h(assert.NoError(t, err))
+			token, tokenErr := xpaseto.NewToken(app.ctx.TimeNow, tc.claims...)
+			h(assert.NoError(t, tokenErr))
 
-			tkStr, err := op(token)
-			h(assert.NoError(t, err))
+			tkStr, opErr := op(token)
+			h(assert.NoError(t, opErr))
 
 			args := []string{
-				"parse", "--key-file", path,
+				"parse", keyFileFlag, path,
 				"--output-format", string(tc.outputFmt), tkStr,
 			}
 
 			args = append(args, tc.args...)
 
-			err = app.Run(args...)
-			h(assert.NoError(t, err))
+			runErr := app.Run(args...)
+			h(assert.NoError(t, runErr))
 			h(assert.Empty(t, app.stderr.Bytes()))
 			h(assert.Equal(t, tc.expOutput, app.stdout.String()))
 		})
@@ -1105,6 +1121,7 @@ b:    2.5
 	})
 }
 
+//nolint:tparallel // Subtests share a stateful App and run sequentially.
 func TestAppParseErr(t *testing.T) {
 	t.Parallel()
 
@@ -1130,7 +1147,7 @@ func TestAppParseErr(t *testing.T) {
 			purpose: paseto.Local,
 			version: paseto.Version2,
 			token:   []byte(""),
-			keyFile: "/v2-sym.key",
+			keyFile: v2SymKeyFile,
 			expErr:  `missing positional arguments <token>`,
 		},
 		{
@@ -1138,14 +1155,14 @@ func TestAppParseErr(t *testing.T) {
 			purpose: paseto.Local,
 			version: paseto.Version2,
 			token:   []byte("blah"),
-			keyFile: "/v2-sym.key",
+			keyFile: v2SymKeyFile,
 			expErr:  `invalid token header`,
 		},
 		{
 			name:    "invalid_output_format",
 			purpose: paseto.Local,
 			version: paseto.Version2,
-			keyFile: "/v2-sym.key",
+			keyFile: v2SymKeyFile,
 			args:    []string{"--output-format", "blah"},
 			expErr:  `--output-format must be one of "text","json" but got "blah"`,
 		},
@@ -1154,12 +1171,12 @@ func TestAppParseErr(t *testing.T) {
 			purpose: paseto.Local,
 			version: paseto.Version2,
 			token:   []byte("v4.public.blah"),
-			args:    []string{"--key-file", "/missing.key"},
+			args:    []string{keyFileFlag, "/missing.key"},
 			expErr:  `failed reading key file '/missing.key': file does not exist`,
 		},
 		{
 			name:    "expired_token",
-			keyFile: "/v2-sym.key",
+			keyFile: v2SymKeyFile,
 			purpose: paseto.Local,
 			version: paseto.Version2,
 			claims: []xpaseto.Claim{
@@ -1171,7 +1188,7 @@ func TestAppParseErr(t *testing.T) {
 		},
 		{
 			name:    "iat_future",
-			keyFile: "/v2-sym.key",
+			keyFile: v2SymKeyFile,
 			purpose: paseto.Local,
 			version: paseto.Version2,
 			claims: []xpaseto.Claim{
@@ -1183,7 +1200,7 @@ func TestAppParseErr(t *testing.T) {
 		},
 		{
 			name:    "iat_after_exp",
-			keyFile: "/v2-sym.key",
+			keyFile: v2SymKeyFile,
 			purpose: paseto.Local,
 			version: paseto.Version2,
 			claims: []xpaseto.Claim{
@@ -1195,7 +1212,7 @@ func TestAppParseErr(t *testing.T) {
 		},
 		{
 			name:    "iat_after_nbf",
-			keyFile: "/v2-sym.key",
+			keyFile: v2SymKeyFile,
 			purpose: paseto.Local,
 			version: paseto.Version2,
 			claims: []xpaseto.Claim{
@@ -1207,7 +1224,7 @@ func TestAppParseErr(t *testing.T) {
 		},
 		{
 			name:    "nbf_after_exp",
-			keyFile: "/v2-sym.key",
+			keyFile: v2SymKeyFile,
 			purpose: paseto.Local,
 			version: paseto.Version2,
 			claims: []xpaseto.Claim{
@@ -1227,8 +1244,8 @@ func TestAppParseErr(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			key, err := xpaseto.NewKey(tc.version, tc.purpose, nil)
-			h(assert.NoError(t, err))
+			key, keyErr := xpaseto.NewKey(tc.version, tc.purpose, nil)
+			h(assert.NoError(t, keyErr))
 
 			op := key.Encrypt
 			if tc.purpose == paseto.Public {
@@ -1238,28 +1255,28 @@ func TestAppParseErr(t *testing.T) {
 
 			args := []string{"parse"}
 			if tc.keyFile != "" {
-				f, err := app.ctx.FS.Create(tc.keyFile)
-				h(assert.NoError(t, err))
-				err = key.Write(f, xpaseto.KeyEncodingHex, false)
-				h(assert.NoError(t, err))
-				args = append(args, "--key-file", tc.keyFile)
+				f, fileErr := app.ctx.FS.Create(tc.keyFile)
+				h(assert.NoError(t, fileErr))
+				writeErr := key.Write(f, xpaseto.KeyEncodingHex, false)
+				h(assert.NoError(t, writeErr))
+				args = append(args, keyFileFlag, tc.keyFile)
 			}
 
-			token, err := xpaseto.NewToken(app.ctx.TimeNow, tc.claims...)
-			h(assert.NoError(t, err))
+			token, tokenErr := xpaseto.NewToken(app.ctx.TimeNow, tc.claims...)
+			h(assert.NoError(t, tokenErr))
 
 			args = append(args, tc.args...)
 
 			if len(tc.token) > 0 {
 				args = append(args, string(tc.token))
 			} else if tc.token == nil {
-				tkStr, err := op(token)
-				h(assert.NoError(t, err))
+				tkStr, opErr := op(token)
+				h(assert.NoError(t, opErr))
 				args = append(args, tkStr)
 			}
 
-			err = app.Run(args...)
-			h(assert.EqualError(t, err, tc.expErr))
+			runErr := app.Run(args...)
+			h(assert.EqualError(t, runErr, tc.expErr))
 			h(assert.Empty(t, app.stdout.Bytes()))
 			h(assert.Empty(t, app.stderr.Bytes()))
 		})

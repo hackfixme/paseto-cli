@@ -5,23 +5,28 @@ import (
 	"log/slog"
 )
 
+// WithCause is implemented by errors that expose an underlying cause.
 type WithCause interface{ Cause() error }
 
+// WithHint is implemented by errors that expose additional guidance.
 type WithHint interface{ Hint() string }
 
+// WithMessage is implemented by errors that expose a display message.
 type WithMessage interface{ Message() string }
 
-type Runtime struct {
+// RuntimeError describes a runtime error with an optional cause and hint.
+type RuntimeError struct {
 	msg   string
 	cause error
 	hint  string
 }
 
-func NewRuntimeError(msg string, cause error, hint string) Runtime {
-	return Runtime{msg: msg, cause: cause, hint: hint}
+// NewRuntimeError creates a runtime error with the given message, cause, and hint.
+func NewRuntimeError(msg string, cause error, hint string) RuntimeError {
+	return RuntimeError{msg: msg, cause: cause, hint: hint}
 }
 
-func (e Runtime) Error() string {
+func (e RuntimeError) Error() string {
 	msgFmt := "%s"
 	args := []any{e.msg}
 	if e.cause != nil {
@@ -35,15 +40,18 @@ func (e Runtime) Error() string {
 	return fmt.Sprintf(msgFmt, args...)
 }
 
-func (e Runtime) Cause() error {
+// Cause returns the underlying error, if any.
+func (e RuntimeError) Cause() error {
 	return e.cause
 }
 
-func (e Runtime) Hint() string {
+// Hint returns additional guidance for resolving the error.
+func (e RuntimeError) Hint() string {
 	return e.hint
 }
 
-func (e Runtime) Message() string {
+// Message returns the error's display message.
+func (e RuntimeError) Message() string {
 	return e.msg
 }
 

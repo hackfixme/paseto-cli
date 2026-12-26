@@ -1,15 +1,18 @@
 package xtime
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
 )
 
-// parseDuration parses a duration string.
+// ParseDuration parses a duration string with support for additional time units
+// not supported by time.ParseDuration.
 // examples: "10d", "-1.5w" or "3Y4M5d".
 // Add time units are "d"="D", "w"="W", "M", "y"="Y".
-// Source: https://gist.github.com/xhit/79c9e137e1cfe332076cdda9f5e24699?permalink_comment_id=5170854#gistcomment-5170854
+//
+//nolint:lll // Source: https://gist.github.com/xhit/79c9e137e1cfe332076cdda9f5e24699?permalink_comment_id=5170854#gistcomment-5170854.
 func ParseDuration(s string) (time.Duration, error) {
 	neg := false
 	if len(s) > 0 && s[0] == '-' {
@@ -18,7 +21,7 @@ func ParseDuration(s string) (time.Duration, error) {
 	}
 
 	re := regexp.MustCompile(`(\d*\.\d+|\d+)[^\d]*`)
-	unitMap := map[string]time.Duration{
+	unitMap := map[string]int64{
 		"d": 24,
 		"D": 24,
 		"w": 7 * 24,
@@ -31,7 +34,7 @@ func ParseDuration(s string) (time.Duration, error) {
 	strs := re.FindAllString(s, -1)
 	var sumDur time.Duration
 	for _, str := range strs {
-		var _hours time.Duration = 1
+		var _hours int64 = 1
 		for unit, hours := range unitMap {
 			if strings.Contains(str, unit) {
 				str = strings.ReplaceAll(str, unit, "h")
@@ -42,10 +45,10 @@ func ParseDuration(s string) (time.Duration, error) {
 
 		dur, err := time.ParseDuration(str)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("failed parsing duration %q: %w", str, err)
 		}
 
-		sumDur += dur * _hours
+		sumDur += time.Duration(int64(dur) * _hours)
 	}
 
 	if neg {
