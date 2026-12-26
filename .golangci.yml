@@ -1,4 +1,4 @@
-# v2.1.6
+# v2.16.0
 # Please don't remove the first line. It's used in CI to determine the golangci-lint version.
 version: "2"
 
@@ -89,7 +89,7 @@ linters:
       # Default: [ switch ]
       check:
         - switch
-        - map
+        - mapliteral
       default-signifies-exhaustive: true
     forbidigo:
       forbid:
