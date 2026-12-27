@@ -11,7 +11,7 @@ import (
 
 // The semantic version of the application.
 // This can be overridden by vcsVersion.
-const version = "0.2.0"
+const version = "0.3.0"
 
 var (
 	//nolint:gochecknoglobals // Populated at build time via -ldflags.
