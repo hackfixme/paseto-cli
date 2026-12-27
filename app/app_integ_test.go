@@ -503,13 +503,9 @@ func TestAppSignOK(t *testing.T) {
 
 			if len(tc.claimsFromStdin) > 0 {
 				args = append(args, "--claim", "-")
-				go func() {
-					defer app.stdin.Close()
-					claimsJSON, err := json.Marshal(tc.claimsFromStdin)
-					h(assert.NoError(t, err))
-					_, err = app.stdin.Write(claimsJSON)
-					h(assert.NoError(t, err))
-				}()
+				claimsJSON, marshalErr := json.Marshal(tc.claimsFromStdin)
+				h(assert.NoError(t, marshalErr))
+				app.ctx.Stdin = strings.NewReader(string(claimsJSON))
 			}
 
 			err = app.Run(args...)
@@ -774,13 +770,9 @@ func TestAppEncryptOK(t *testing.T) {
 
 			if len(tc.claimsFromStdin) > 0 {
 				args = append(args, "--claim", "-")
-				go func() {
-					defer app.stdin.Close()
-					claimsJSON, err := json.Marshal(tc.claimsFromStdin)
-					h(assert.NoError(t, err))
-					_, err = app.stdin.Write(claimsJSON)
-					h(assert.NoError(t, err))
-				}()
+				claimsJSON, marshalErr := json.Marshal(tc.claimsFromStdin)
+				h(assert.NoError(t, marshalErr))
+				app.ctx.Stdin = strings.NewReader(string(claimsJSON))
 			}
 
 			err = app.Run(args...)

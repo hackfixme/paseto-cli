@@ -18,22 +18,18 @@ var timeNow = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 
 type testApp struct {
 	*App
-	stdin          io.WriteCloser
 	stdout, stderr *hookWriter
 	env            *mockEnv
 	flushOutputs   func() error
 }
 
 func newTestApp(ctx context.Context, options ...Option) (*testApp, error) {
-	var (
-		stdinR, stdinW   = io.Pipe()
-		stdoutW, stderrW = newHookWriter(ctx), newHookWriter(ctx)
-	)
+	stdoutW, stderrW := newHookWriter(ctx), newHookWriter(ctx)
 
 	env := &mockEnv{env: map[string]string{}}
 	opts := []Option{
 		WithContext(ctx),
-		WithFDs(stdinR, stdoutW, stderrW),
+		WithFDs(bytes.NewReader(nil), stdoutW, stderrW),
 		WithFS(memoryfs.New()),
 		WithLogger(false, false),
 		WithEnv(env),
@@ -47,7 +43,7 @@ func newTestApp(ctx context.Context, options ...Option) (*testApp, error) {
 
 	tapp := &testApp{
 		App: app, stdout: stdoutW, stderr: stderrW,
-		stdin: stdinW, env: env,
+		env: env,
 	}
 	tapp.flushOutputs = func() error {
 		stdoutW.Reset()
