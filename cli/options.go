@@ -23,19 +23,20 @@ import (
 
 // ClaimsOption contains token claims passed via CLI arguments and stdin.
 type ClaimsOption struct {
-	fromArgs  map[string]any
-	fromStdin map[string]any
+	fromArgs       map[string]any
+	fromStdin      map[string]any
+	stdinRequested bool
 }
 
-// ClaimsMapper parses token claims from CLI arguments and stdin.
-type ClaimsMapper struct {
-	stdin io.Reader
-}
+// ClaimsMapper parses claim arguments and records stdin requests.
+// ClaimsOption.loadStdin reads stdin during command execution, after validation, so
+// commands can reject using stdin for both the key and claims before either is consumed.
+type ClaimsMapper struct{}
 
 var _ kong.Mapper = (*ClaimsMapper)(nil)
 
 // Decode implements the kong.Mapper interface.
-func (cm ClaimsMapper) Decode(kctx *kong.DecodeContext, target reflect.Value) error {
+func (ClaimsMapper) Decode(kctx *kong.DecodeContext, target reflect.Value) error {
 	var value string
 	err := kctx.Scan.PopValueInto("claims", &value)
 	if err != nil {
@@ -48,15 +49,10 @@ func (cm ClaimsMapper) Decode(kctx *kong.DecodeContext, target reflect.Value) er
 	}
 
 	if value == "-" {
-		if co.fromStdin != nil {
-			// Already read stdin
+		if co.stdinRequested {
 			return nil
 		}
-		var err error
-		co.fromStdin, err = readClaimsFromStdin(cm.stdin)
-		if err != nil {
-			return fmt.Errorf("failed reading claims from stdin: %w", err)
-		}
+		co.stdinRequested = true
 	} else if kv := strings.SplitN(value, "=", 2); len(kv) == 2 {
 		co.fromArgs[kv[0]] = kv[1]
 	} else {
@@ -64,6 +60,20 @@ func (cm ClaimsMapper) Decode(kctx *kong.DecodeContext, target reflect.Value) er
 	}
 
 	target.Set(reflect.ValueOf(co))
+
+	return nil
+}
+
+func (co *ClaimsOption) loadStdin(in io.Reader) error {
+	if !co.stdinRequested {
+		return nil
+	}
+
+	fromStdin, err := readClaimsFromStdin(in)
+	if err != nil {
+		return fmt.Errorf("failed reading claims from stdin: %w", err)
+	}
+	co.fromStdin = fromStdin
 
 	return nil
 }

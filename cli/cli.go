@@ -35,7 +35,7 @@ func New(appCtx *actx.Context, version string) (*CLI, error) {
 		kong.Name("paseto"),
 		kong.UsageOnError(),
 		kong.DefaultEnvars("PASETO"),
-		kong.NamedMapper("claims", ClaimsMapper{stdin: appCtx.Stdin}),
+		kong.NamedMapper("claims", ClaimsMapper{}),
 		kong.NamedMapper("expiration", &ExpirationMapper{timeNow: appCtx.TimeNow}),
 		kong.ConfigureHelp(kong.HelpOptions{
 			Compact:             true,

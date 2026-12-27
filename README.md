@@ -69,9 +69,11 @@ The `sign` command creates signed tokens using a private key file created by the
 
 Flags:
 - `-v`, `--protocol-version="4"`: Version of the PASETO protocol. Valid values: 2,3,4
-- `-k`, `--key-file=STRING`: Path to a private key file to sign the token.
+- `-k`, `--key-file=STRING`: Path to a private key file to sign the token, or '-' to read the key from stdin.
 - `-e`, `--expiration=1h`: Token expiration as a duration from now (e.g. 5m, 1h, 3d, 1M3d, 1Y) or a future timestamp in RFC 3339 format (e.g. 2025-06-18T00:00:00Z).
 - `-c`, `--claim=CLAIM`: key=value pair to add to the token (e.g. role=admin), or '-' to read claims as JSON from stdin. Can be specified multiple times.
+
+Note that the key and claims can't both be read from stdin.
 
 Examples:
 - Create a signed v4 token which expires one hour from now:
@@ -100,9 +102,11 @@ The `encrypt` command creates encrypted tokens using a symmetric key file create
 
 Flags:
 - `-v`, `--protocol-version="4"`: Version of the PASETO protocol. Valid values: 2,3,4
-- `-k`, `--key-file=STRING`: Path to a symmetric key file to encrypt the token.
+- `-k`, `--key-file=STRING`: Path to a symmetric key file to encrypt the token, or '-' to read the key from stdin.
 - `-e`, `--expiration=1h`: Token expiration as a duration from now (e.g. 5m, 1h, 3d, 1M3d, 1Y) or a future timestamp in RFC 3339 format (e.g. 2025-06-18T00:00:00Z).
 - `-c`, `--claim=CLAIM`: key=value pair to add to the token (e.g. role=admin), or '-' to read claims as JSON from stdin. Can be specified multiple times.
+
+Note that the key and claims can't both be read from stdin.
 
 Examples:
 - Create an encrypted v3 token which expires three days from now:
@@ -120,7 +124,7 @@ Arguments:
 - `<token>`: the token
 
 Flags:
-- `-k`, `--key-file=STRING`: Path to a key file to verify or decrypt the token (public key for signed tokens, shared key for encrypted tokens).
+- `-k`, `--key-file=STRING`: Path to a key file to verify or decrypt the token (public key for signed tokens, shared key for encrypted tokens), or '-' to read the key from stdin.
 - `-o`, `--output-format="text"`: Token output format. Valid values: text,json
 - `--[no-]validate`: Whether to validate the token.
 - `-t`, `--time-skew-tolerance=30s`: Amount of time to allow token claim times (iat, nbf, exp) to be from the current system time to account for clock skew between systems.

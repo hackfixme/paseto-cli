@@ -528,6 +528,22 @@ func TestAppSignOK(t *testing.T) {
 			h(assert.Equal(t, tc.expClaims, gotClaims))
 		})
 	}
+
+	t.Run("stdin_key", func(t *testing.T) {
+		key, keyErr := xpaseto.NewKey(paseto.Version4, paseto.Public, nil)
+		h(assert.NoError(t, keyErr))
+
+		app.ctx.Stdin = strings.NewReader(key.Render(xpaseto.KeyEncodingPEM))
+		runErr := app.Run("sign", "--key-file", "-", "--claim", "sub=test")
+		h(assert.NoError(t, runErr))
+		h(assert.Empty(t, app.stderr.Bytes()))
+
+		token, parseErr := xpaseto.ParseToken(key.Public(), strings.Trim(app.stdout.String(), "\n"))
+		h(assert.NoError(t, parseErr))
+		subject, subjectErr := token.GetSubject()
+		h(assert.NoError(t, subjectErr))
+		h(assert.Equal(t, "test", subject))
+	})
 }
 
 func TestAppSignErr(t *testing.T) {
@@ -548,6 +564,11 @@ func TestAppSignErr(t *testing.T) {
 			name:   "missing_key_file",
 			args:   []string{"sign", "--key-file", "/missing.key"},
 			expErr: `failed reading key file '/missing.key': file does not exist`,
+		},
+		{
+			name:   "stdin_key_and_claims",
+			args:   []string{"sign", "--key-file", "-", "--claim", "-"},
+			expErr: `sign: cannot read private key and claims from stdin at the same time`,
 		},
 		{
 			name:   "invalid_version",
@@ -778,6 +799,22 @@ func TestAppEncryptOK(t *testing.T) {
 			h(assert.Equal(t, tc.expClaims, gotClaims))
 		})
 	}
+
+	t.Run("stdin_key", func(t *testing.T) {
+		key, keyErr := xpaseto.NewKey(paseto.Version4, paseto.Local, nil)
+		h(assert.NoError(t, keyErr))
+
+		app.ctx.Stdin = strings.NewReader(key.Render(xpaseto.KeyEncodingHex))
+		runErr := app.Run("encrypt", "--key-file", "-", "--claim", "sub=test")
+		h(assert.NoError(t, runErr))
+		h(assert.Empty(t, app.stderr.Bytes()))
+
+		token, parseErr := xpaseto.ParseToken(key, strings.Trim(app.stdout.String(), "\n"))
+		h(assert.NoError(t, parseErr))
+		subject, subjectErr := token.GetSubject()
+		h(assert.NoError(t, subjectErr))
+		h(assert.Equal(t, "test", subject))
+	})
 }
 
 func TestAppEncryptErr(t *testing.T) {
@@ -798,6 +835,11 @@ func TestAppEncryptErr(t *testing.T) {
 			name:   "missing_key_file",
 			args:   []string{"encrypt", "--key-file", "/missing.key"},
 			expErr: `failed reading key file '/missing.key': file does not exist`,
+		},
+		{
+			name:   "stdin_key_and_claims",
+			args:   []string{"encrypt", "--key-file", "-", "--claim", "-"},
+			expErr: `encrypt: cannot read key and claims from stdin at the same time`,
 		},
 		{
 			name:   "invalid_version",
@@ -1049,6 +1091,26 @@ b:    2.5
 			h(assert.Equal(t, tc.expOutput, app.stdout.String()))
 		})
 	}
+
+	t.Run("stdin_key", func(t *testing.T) {
+		key, keyErr := xpaseto.NewKey(paseto.Version4, paseto.Local, nil)
+		h(assert.NoError(t, keyErr))
+
+		token, tokenErr := xpaseto.NewToken(app.ctx.TimeNow, xpaseto.ClaimSubject("test"))
+		h(assert.NoError(t, tokenErr))
+
+		tokenString, opErr := key.Encrypt(token)
+		h(assert.NoError(t, opErr))
+
+		app.ctx.Stdin = strings.NewReader(key.Render(xpaseto.KeyEncodingHex))
+		runErr := app.Run("parse", "--key-file", "-", "--output-format", "json", tokenString)
+		h(assert.NoError(t, runErr))
+		h(assert.Empty(t, app.stderr.Bytes()))
+
+		var claims map[string]any
+		h(assert.NoError(t, json.Unmarshal([]byte(app.stdout.String()), &claims)))
+		h(assert.Equal(t, "test", claims["sub"]))
+	})
 }
 
 func TestAppParseErr(t *testing.T) {

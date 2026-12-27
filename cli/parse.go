@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/mandelsoft/vfs/pkg/vfs"
@@ -12,7 +13,7 @@ import (
 
 // Parse parses and optionally validates a token.
 type Parse struct {
-	KeyFile           string              `required:"" short:"k" help:"Path to a key file to verify or decrypt the token (public key for signed tokens, shared key for encrypted tokens)."`
+	KeyFile           string              `required:"" short:"k" help:"Path to a key file to verify or decrypt the token (public key for signed tokens, shared key for encrypted tokens), or '-' to read the key from stdin."`
 	OutputFormat      xpaseto.TokenFormat `enum:"text,json" env:"PASETO_TOKEN_OUTPUT_FORMAT" default:"text" short:"o" help:"Token output format. Valid values: ${enum}"`
 	Validate          bool                `default:"true" negatable:"" help:"Whether to validate the token."`
 	TimeSkewTolerance time.Duration       `default:"30s" short:"t" help:"Amount of time to allow token claim times (iat, nbf, exp) to be from the current system time to account for clock skew between systems."`
@@ -26,9 +27,17 @@ func (c *Parse) Run(appCtx *actx.Context) error {
 		return err
 	}
 
-	keyData, err := vfs.ReadFile(appCtx.FS, c.KeyFile)
-	if err != nil {
-		return fmt.Errorf("failed reading key file '%s': %w", c.KeyFile, err)
+	var keyData []byte
+	if c.KeyFile == "-" {
+		keyData, err = io.ReadAll(appCtx.Stdin)
+		if err != nil {
+			return fmt.Errorf("failed reading key from stdin: %w", err)
+		}
+	} else {
+		keyData, err = vfs.ReadFile(appCtx.FS, c.KeyFile)
+		if err != nil {
+			return fmt.Errorf("failed reading key file '%s': %w", c.KeyFile, err)
+		}
 	}
 
 	key, err := xpaseto.LoadKey(keyData, protocol.Version(), protocol.Purpose(), xpaseto.KeyTypePublic)
